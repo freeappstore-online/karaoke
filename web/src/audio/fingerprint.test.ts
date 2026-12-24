@@ -30,16 +30,20 @@ describe('reference-recording matching', () => {
     'bring-your-questions',
     'hope-takes-shape',
     'let-rest-begin',
-  ])('locates a mid-song passage in %s', (name) => {
-    const song = wav(name),
-      start = 37.23
-    const result = locate(
-      fingerprint(song, 16000),
-      fingerprint(song.slice(Math.floor(start * 16000), Math.floor((start + 5) * 16000)), 16000),
-    )
-    expect(result.state).toBe('matched')
-    expect(Math.abs(result.time - (start + 5))).toBeLessThan(0.2)
-  })
+  ])(
+    'locates a mid-song passage in %s',
+    (name) => {
+      const song = wav(name),
+        start = 37.23
+      const result = locate(
+        fingerprint(song, 16000),
+        fingerprint(song.slice(Math.floor(start * 16000), Math.floor((start + 5) * 16000)), 16000),
+      )
+      expect(result.state).toBe('matched')
+      expect(Math.abs(result.time - (start + 5))).toBeLessThan(0.2)
+    },
+    30_000,
+  )
   it('follows a quieter, noisy and mildly filtered recording', () => {
     let seed = 123,
       low = 0

@@ -238,6 +238,7 @@
 .song-list button {
   width: 100%;
   display: grid;
+
   grid-template-columns: 24px 1fr 12px;
   gap: 0.5rem;
   text-align: left;
@@ -860,5 +861,325 @@ input[type='file'] {
   :is(input, select, textarea):is(.text-xs, .text-sm, [class*='text-[0.']),
   .small-control select {
     font-size: max(16px, 1rem);
+  }
+}
+
+/* Mobile navigation drawer */
+@media (max-width: 639px) {
+  .fas-nav__list {
+    position: fixed;
+    top: 3.5rem;
+    right: 0;
+    width: min(18rem, calc(100vw - 1rem));
+    height: calc(100dvh - 3.5rem);
+
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+
+    padding: 1rem;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .fas-nav__list li {
+    width: 100%;
+  }
+
+  .fas-nav__link {
+    display: flex;
+    width: 100%;
+    white-space: normal;
+    padding: 0.75rem 1rem;
+    border-radius: 0.6rem;
+  }
+}
+
+/* Keep navbar above scrolling content */
+header:has(> .fas-nav) {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--panel);
+  isolation: isolate;
+}
+
+/* Prevent footer from covering page content */
+footer[data-fas-status-bar] {
+  position: static;
+  z-index: auto;
+  margin-top: 1.5rem;
+}
+
+.song-search {
+  margin: 1rem 0;
+}
+
+.song-search input {
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.song-search input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.music-control-button {
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: 50%;
+  background: #222;
+  color: white;
+  font-size: 24px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 12px auto;
+}
+
+/* Responsive YouTube player */
+.youtube-player {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto 20px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.youtube-player > div {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.youtube-player iframe {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  border: 0;
+}
+
+/* Small screens */
+@media (max-width: 600px) {
+  .youtube-player {
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto 20px;
+    border-radius: 12px;
+  }
+}
+
+/* Larger screens */
+@media (min-width: 1000px) {
+  .youtube-player {
+    max-width: 480px;
+  }
+}
+
+/* YouTube karaoke results */
+.youtube-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+  margin: 24px 0;
+}
+
+.youtube-results h3 {
+  grid-column: 1 / -1;
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  color: inherit;
+}
+*/
+
+/* Video cards */
+.youtube-results button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border, #334155);
+  border-radius: 14px;
+  background: var(--surface, #172033);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.youtube-results button:hover {
+  transform: translateY(-3px);
+  border-color: var(--primary, #8b7cff);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+}
+
+.youtube-results button:focus-visible {
+  outline: 2px solid var(--primary, #8b7cff);
+  outline-offset: 3px;
+}
+
+/* Thumbnail */
+.youtube-results button img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+/* Video title */
+.youtube-results button strong {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Channel name */
+.youtube-results button p {
+  font-size: 12px;
+  opacity: 0.7;
+  margin: 0;
+}
+
+/* Tablet and mobile */
+@media (max-width: 600px) {
+  .youtube-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 20px 0;
+  }
+
+  .youtube-results h3 {
+    font-size: 16px;
+  }
+
+  .youtube-results button {
+    padding: 8px;
+    gap: 7px;
+    border-radius: 12px;
+  }
+
+  .youtube-results button img {
+    border-radius: 8px;
+  }
+
+  .youtube-results button strong {
+    font-size: 12px;
+  }
+
+  .youtube-results button p {
+    font-size: 11px;
+  }
+}
+
+/* Very small mobile screens */
+@media (max-width: 360px) {
+  .youtube-results {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .youtube-results button {
+    padding: 10px;
+  }
+
+  .youtube-results button strong {
+    font-size: 13px;
+  }
+}
+
+/* Player section */
+.player-section {
+  width: 100%;
+  min-width: 0;
+  scroll-margin-top: 24px;
+}
+
+/* Mobile: give the player the full available width */
+@media (max-width: 600px) {
+  .sing-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+  }
+
+  .player-column {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 100% !important;
+  }
+
+  .player-section {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .youtube-player {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 16px 0 24px;
+  }
+}
+
+.youtube-player > div,
+.youtube-player iframe {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 16 / 9;
+}
+
+.youtube-player iframe {
+  height: auto !important;
+}
+
+/* Laptop: keep the player compact */
+
+@media (min-width: 1000px) {
+  .youtube-player {
+    max-width: 480px;
+  }
+}
+
+/* Laptop and desktop: 2 karaoke cards per row */
+@media (min-width: 601px) {
+  .youtube-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 850px;
+    gap: 16px;
+  }
+
+  .youtube-results h3 {
+    grid-column: 1 / -1;
+  }
+
+  .youtube-results button {
+    padding: 12px;
+  }
+
+  .youtube-results button strong {
+    font-size: 14px;
   }
 }

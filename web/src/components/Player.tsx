@@ -5,13 +5,39 @@ import { download } from '../lyrics/storage'
 import { useFollow } from '../audio/useFollow'
 import { decode } from '../audio/decode'
 import type { Match } from '../audio/fingerprint'
-export function Player({ song }: { song: Song }) {
+type YouTubeController = {
+  playVideo: () => void
+  pauseVideo: () => void
+  getCurrentTime: () => number
+  seekTo: (seconds: number, allowSeekAhead: boolean) => void
+  setPlaybackRate: (rate: number) => void
+  getPlayerState: () => number
+}
+
+export function Player({
+  song,
+  youtubePlayer = null,
+  youtubePlaying = false,
+}: {
+  song: Song
+  youtubePlayer?: YouTubeController | null
+  youtubePlaying?: boolean
+}) {
+  const hasAudio = Boolean(song.audioUrl)
   const audio = useRef<HTMLAudioElement>(null),
     stage = useRef<HTMLElement>(null)
+
   const [time, setTime] = useState(0),
     [playing, setPlaying] = useState(false),
     [offset, setOffset] = useState(0),
     [rate, setRate] = useState(1)
+
+  useEffect(() => {
+    if (youtubePlayer) {
+      setPlaying(youtubePlaying)
+    }
+  }, [youtubePlayer, youtubePlaying])
+
   const [mode, setMode] = useState<'play' | 'listen'>('play'),
     [test, setTest] = useState(''),
     [testing, setTesting] = useState(false)
@@ -29,6 +55,14 @@ export function Player({ song }: { song: Song }) {
     setRecordingReady(false)
     setPlaybackUrl('')
     setRecordingError('')
+    if (!song.audioUrl) {
+      setRecordingError('Karaoke instrumental audio is not connected yet.')
+
+      return () => {
+        controller.abort()
+        element?.pause()
+      }
+    }
     // The static host does not support byte ranges. A local Blob gives the
     // media element a complete seekable recording, including before first play.
     if (song.audioUrl.startsWith('blob:')) setPlaybackUrl(song.audioUrl)
@@ -60,14 +94,20 @@ export function Player({ song }: { song: Song }) {
     const frame = () => {
       const observedAt = performance.now()
       setNow(observedAt)
-      if (audio.current) setTime(audio.current.currentTime)
+      //  if (audio.current) setTime(audio.current.currentTime)
+
+      if (youtubePlayer) {
+        setTime(youtubePlayer.getCurrentTime())
+      } else if (audio.current) {
+        setTime(audio.current.currentTime)
+      }
       if (playing || (result.state === 'matched' && observedAt - result.at < 1700)) {
         id = requestAnimationFrame(frame)
       }
     }
     frame()
     return () => cancelAnimationFrame(id)
-  }, [playing, result.state, result.at])
+  }, [playing, result.state, result.at, youtubePlayer])
   useEffect(() => {
     setTime(0)
     setPlaying(false)
@@ -87,7 +127,20 @@ export function Player({ song }: { song: Song }) {
   const index = activeLine(song.lines, lyricTime),
     current = song.lines[index]
   const next = index < 0 ? song.lines.find((l) => l.start > lyricTime) : song.lines[index + 1]
+
   const toggle = async () => {
+    if (youtubePlayer) {
+      const state = youtubePlayer.getPlayerState()
+
+      if (state === 1) {
+        youtubePlayer.pauseVideo()
+      } else {
+        youtubePlayer.playVideo()
+      }
+
+      return
+    }
+
     if (!audio.current) return
     try {
       if (audio.current.paused) await audio.current.play()
@@ -97,6 +150,12 @@ export function Player({ song }: { song: Song }) {
     }
   }
   const seek = (t: number) => {
+    if (youtubePlayer) {
+      youtubePlayer.seekTo(t, true)
+      setTime(t)
+      return
+    }
+
     if (audio.current && recordingReady) {
       audio.current.currentTime = t
       setTime(t)
@@ -184,6 +243,7 @@ export function Player({ song }: { song: Song }) {
           ▶ Play & sing
         </button>
         <button
+          disabled={!hasAudio}
           aria-pressed={mode === 'listen'}
           onClick={() => {
             audio.current?.pause()
@@ -283,7 +343,8 @@ export function Player({ song }: { song: Song }) {
           toast.show('The recording could not be loaded. Reattach your audio file if needed.')
         }
       />
-      {recordingError && (
+
+      {hasAudio && recordingError && (
         <div role="alert" className="error-box">
           {recordingError}{' '}
           <button onClick={() => setLoadAttempt((value) => value + 1)}>Try again</button>
@@ -293,17 +354,27 @@ export function Player({ song }: { song: Song }) {
         <div className="transport panel">
           <button
             className="primary play-button"
-            disabled={!recordingReady}
+            disabled={!youtubePlayer && !recordingReady}
             onClick={() => void toggle()}
           >
-            {!recordingReady ? 'Loading recording…' : playing ? 'Ⅱ Pause' : '▶ Play song'}
+            {youtubePlayer
+              ? playing
+                ? 'Ⅱ Pause music'
+                : '▶ Play music'
+              : !hasAudio
+                ? 'Lyrics only'
+                : !recordingReady
+                  ? 'Loading recording…'
+                  : playing
+                    ? 'Ⅱ Pause'
+                    : '▶ Play song'}
           </button>
           <label className="seek-label">
             <span className="sr-only">Song position</span>
             <input
               aria-label="Song position"
               type="range"
-              disabled={!recordingReady}
+              disabled={!youtubePlayer && !recordingReady}
               min="0"
               max={song.duration}
               step="0.05"
@@ -350,7 +421,8 @@ export function Player({ song }: { song: Song }) {
       )}
       <div className="fine-controls">
         <label>
-          Lyric adjustment{' '}
+          Lyric adjustment
+          <button onClick={() => setOffset((v) => Math.max(-15, v - 0.5))}>−</button>
           <input
             aria-label="Lyric adjustment in seconds"
             type="number"
@@ -358,8 +430,9 @@ export function Player({ song }: { song: Song }) {
             max="5"
             step="0.1"
             value={offset}
-            onChange={(e) => setOffset(Math.max(-5, Math.min(5, Number(e.target.value))))}
-          />{' '}
+            onChange={(e) => setOffset(Math.max(-15, Math.min(15, Number(e.target.value))))}
+          />
+          <button onClick={() => setOffset((v) => Math.min(15, v + 0.5))}>+</button>
           seconds
         </label>
         <button
@@ -387,22 +460,24 @@ export function Player({ song }: { song: Song }) {
           </button>
         ))}
       </details>
-      <details className="panel">
-        <summary>Recording & matching check</summary>
-        <p>{song.credit ?? 'Your own recording and lyrics, stored in this browser.'}</p>
-        <p>
-          Matching needs several seconds of audible, distinctive music. Identical repeated passages,
-          changed arrangements, loud vocals, or a different recording can prevent a reliable match.
-          If the position is uncertain, highlighting waits.
-        </p>
-        <button disabled={testing} onClick={() => void checkSample()}>
-          {testing ? 'Checking…' : 'Test a mid-song excerpt'}
-        </button>
-        <p role="status">{test}</p>
-        <a href={song.audioUrl} download={`${song.id}.wav`}>
-          Download associated recording
-        </a>
-      </details>
+      {hasAudio && (
+        <details className="panel">
+          <summary>Recording & matching check</summary>
+          <p>{song.credit ?? 'Your own recording and lyrics, stored in this browser.'}</p>
+          <p>
+            Matching needs several seconds of audible, distinctive music. Identical repeated
+            passages, changed arrangements, loud vocals, or a different recording can prevent a
+            reliable match. If the position is uncertain, highlighting waits.
+          </p>
+          <button disabled={testing} onClick={() => void checkSample()}>
+            {testing ? 'Checking…' : 'Test a mid-song excerpt'}
+          </button>
+          <p role="status">{test}</p>
+          <a href={song.audioUrl} download={`${song.id}.wav`}>
+            Download associated recording
+          </a>
+        </details>
+      )}
     </>
   )
 }

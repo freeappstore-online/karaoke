@@ -1,3 +1,12 @@
+import {
+  searchOnlineSongs,
+  getOnlineSongLyrics,
+  searchYouTubeVideos,
+  type OnlineTrack,
+  type YouTubeVideo,
+} from './lyrics/online'
+import YouTube from 'react-youtube'
+import { parseLrc } from './lyrics/model'
 import { useEffect, useRef, useState } from 'react'
 import { initApp } from '@freeappstore/sdk'
 import { BuildInfo, type NavItem, PageHeader, Shell, useToast } from '@freeappstore/sdk/ui'
@@ -76,7 +85,34 @@ function Content({
   onEditorDirty: (dirty: boolean) => void
 }) {
   const [songs, setSongs] = useState<Song[]>(presets as Song[])
+  const [searchQuery, setSearchQuery] = useState('')
+  const [onlineResults, setOnlineResults] = useState<OnlineTrack[]>([])
+  const [onlineLoading, setOnlineLoading] = useState(false)
+  const [onlineError, setOnlineError] = useState('')
   const [drafts, setDrafts] = useState<RecordingDraft[]>([])
+
+  const [onlineKaraokeSong, setOnlineKaraokeSong] = useState<Song | null>(null)
+  const [lyricsLoading, setLyricsLoading] = useState(false)
+  const [lyricsError, setLyricsError] = useState('')
+
+  const [youtubeResults, setYoutubeResults] = useState<YouTubeVideo[]>([])
+  const [youtubeLoading, setYoutubeLoading] = useState(false)
+  const [youtubeError, setYoutubeError] = useState('')
+  const [selectedVideoId, setSelectedVideoId] = useState('')
+
+  const [youtubePlaying, setYoutubePlaying] = useState(false)
+  const [youtubePlayer, setYoutubePlayer] = useState<any>(null)
+  const playerSectionRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (onlineKaraokeSong && selectedVideoId) {
+      playerSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+    }
+  }, [onlineKaraokeSong, selectedVideoId])
+
   const [selected, setSelected] = useState(
     new URLSearchParams(location.search).get('song') || presets[0].id,
   )
@@ -112,7 +148,105 @@ function Content({
     refreshDrafts()
   }, [])
   const song = songs.find((item) => item.id === selected) || songs[0]
+  const filterSongs = songs.filter((item) => {
+    const query = searchQuery.toLowerCase().trim()
+
+    return (
+      item.title.toLowerCase().includes(query) || (item.artist || '').toLowerCase().includes(query)
+    )
+  })
+
+  async function handleOnlineSearch() {
+    if (!searchQuery.trim()) return
+
+    setOnlineLoading(true)
+    setOnlineError('')
+    setOnlineResults([])
+    setYoutubeLoading(true)
+    setYoutubeError('')
+
+    try {
+      const [lyricsResults, videos] = await Promise.all([
+        searchOnlineSongs(searchQuery),
+        searchYouTubeVideos(`${searchQuery} karaoke instrumental`),
+      ])
+
+      setOnlineResults(lyricsResults)
+      setYoutubeResults(videos)
+    } catch (error) {
+      setOnlineError(error instanceof Error ? error.message : 'Something went wrong.')
+    } finally {
+      setOnlineLoading(false)
+      setYoutubeLoading(false)
+    }
+  }
+
+  async function handleSelectOnlineSong(track: OnlineTrack) {
+    setLyricsLoading(true)
+    setLyricsError('')
+
+    try {
+      const result = await getOnlineSongLyrics(track.trackName, track.artistName)
+
+      if (!result) {
+        setLyricsError('Lyrics not found for this song.')
+        return
+      }
+
+      if (!result.syncedLyrics) {
+        setLyricsError(
+          'Synced lyrics are unavailable for this song. Only plain lyrics are available.',
+        )
+        return
+      }
+
+      const duration = result.duration
+
+      if (!duration || duration <= 0) {
+        setLyricsError('Song duration is unavailable.')
+        return
+      }
+
+      const parsed = parseLrc(result.syncedLyrics, duration)
+
+      const karaokeSong: Song = {
+        id: `online-${result.id}`,
+        title: result.trackName,
+        artist: result.artistName,
+        audioUrl: '',
+        duration,
+        lines: parsed.lines,
+        timing: parsed.timing,
+      }
+
+      setOnlineKaraokeSong(karaokeSong)
+
+      setYoutubeLoading(true)
+      setYoutubeError('')
+      setYoutubeResults([])
+      setSelectedVideoId('')
+
+      try {
+        const videos = await searchYouTubeVideos(`${track.trackName} ${track.artistName}`)
+        setYoutubeResults(videos)
+      } catch (error) {
+        setYoutubeError(error instanceof Error ? error.message : 'YouTube search failed.')
+      } finally {
+        setYoutubeLoading(false)
+      }
+
+      console.log('Lyrics loaded:', result?.plainLyrics)
+    } catch (error) {
+      setLyricsError(error instanceof Error ? error.message : 'Could not load lyrics.')
+    } finally {
+      setLyricsLoading(false)
+    }
+  }
+
   function choose(id: string) {
+    setOnlineKaraokeSong(null)
+    // setOnlineLyrics(null)
+    // setSelectedOnlineTrack(null)
     setSelected(id)
     history.replaceState(null, '', `/?song=${encodeURIComponent(id)}`)
   }
@@ -272,6 +406,25 @@ function Content({
             <span>{songs.length}</span>
           </div>
           <p>Choose a song and make it yours.</p>
+
+          <div className="song-search">
+            <input
+              type="search"
+              placeholder="Search songs..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search songs"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleOnlineSearch()}
+            disabled={onlineLoading || !searchQuery.trim()}
+          >
+            {onlineLoading ? 'Searching...' : 'Search online songs'}
+          </button>
+
           {drafts.length > 0 && (
             <section className="draft-notice" aria-label="Unfinished recordings">
               <h3>Unfinished recordings</h3>
@@ -295,21 +448,59 @@ function Content({
             </section>
           )}
           <div className="song-list">
-            {songs.map((item, i) => (
-              <button
-                key={item.id}
-                aria-pressed={song.id === item.id}
-                onClick={() => choose(item.id)}
-              >
-                <span className="song-number">{String(i + 1).padStart(2, '0')}</span>
-                <span>
-                  <strong>{item.title}</strong>
-                  <small>{item.local ? 'Your recording' : 'Original hymn · 3 stanzas'}</small>
-                </span>
-                <span aria-hidden="true">♪</span>
-              </button>
-            ))}
+            {filterSongs.length > 0 ? (
+              filterSongs.map((item, i) => (
+                <button
+                  key={item.id}
+                  aria-pressed={song.id === item.id}
+                  onClick={() => choose(item.id)}
+                >
+                  <span className="song-number">{String(i + 1).padStart(2, '0')}</span>
+                  <span>
+                    <strong>{item.title}</strong>
+                    <small>{item.local ? 'Your recording' : 'Original hymn · 3 stanzas'}</small>
+                  </span>
+                  <span aria-hidden="true">♪</span>
+                </button>
+              ))
+            ) : onlineResults.length === 0 ? (
+              <p className="muted">No songs in your setlist match. Try searching online.</p>
+            ) : null}
           </div>
+
+          {onlineError && <p role="alert">{onlineError}</p>}
+
+          {youtubeResults.length > 0 && (
+            <div className="youtube-results">
+              <h3>Choose a karaoke instrumental</h3>
+              {youtubeResults.map((video) => (
+                <button
+                  key={video.videoId}
+                  className="online-song"
+                  onClick={async () => {
+                    const track = onlineResults[0]
+                    if (track) {
+                      await handleSelectOnlineSong(track)
+                    }
+                    setSelectedVideoId(video.videoId)
+                  }}
+                >
+                  <img src={video.thumbnail} alt="" width="120" />
+                  <strong>{video.title}</strong>
+                  <p>{video.channelTitle}</p>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {lyricsLoading && <p>Loading lyrics...</p>}
+
+          {youtubeLoading && <p>Searching karaoke instrumental videos...</p>}
+
+          {youtubeError && <p role="alert">{youtubeError}</p>}
+
+          {lyricsError && <p role="alert">{lyricsError}</p>}
+
           <button className="add-song" onClick={() => navigate('/create')}>
             ＋ Make a sing-along
           </button>
@@ -340,8 +531,36 @@ function Content({
             </button>
           )}
         </aside>
+
         <div className="player-column">
-          <Player key={`${song.id}:${song.audioUrl}`} song={song} />
+          {selectedVideoId && (
+            <div className="youtube-player">
+              <YouTube
+                videoId={selectedVideoId}
+                opts={{
+                  width: '100%',
+                  height: '100%',
+                  playerVars: {
+                    autoplay: 1,
+                    controls: 1,
+                  },
+                }}
+                onReady={(event) => setYoutubePlayer(event.target)}
+                onPlay={() => setYoutubePlaying(true)}
+                onPause={() => setYoutubePlaying(false)}
+                onEnd={() => setYoutubePlaying(false)}
+              />
+            </div>
+          )}
+
+          <div ref={playerSectionRef} className="player-section">
+            <Player
+              key={`${(onlineKaraokeSong ?? song).id}:${(onlineKaraokeSong ?? song).audioUrl}`}
+              song={onlineKaraokeSong ?? song}
+              youtubePlayer={selectedVideoId ? youtubePlayer : null}
+              youtubePlaying={youtubePlaying}
+            />
+          </div>
         </div>
       </div>
     </>

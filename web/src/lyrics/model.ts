@@ -34,28 +34,49 @@ export function parseLrc(
   for (const raw of text.split(/\r?\n/)) {
     const tags = [...raw.matchAll(/\[(\d+:\d{2}(?:\.\d+)?)\]/g)]
     const body = raw.replace(/\[.*?\]/g, '').trim()
-    if (body) for (const tag of tags) rows.push({ start: stamp(tag[1]), text: body })
+    if (body) {
+      for (const tag of tags) {
+        rows.push({ start: stamp(tag[1]), text: body })
+      }
+    }
   }
   rows.sort((a, b) => a.start - b.start)
-  if (!rows.length)
+  if (!rows.length) {
     throw new Error('No timed lyrics found. Use [00:12.00]line text, or tap to time plain lyrics.')
+  }
   let timing: 'word' | 'line' = 'word'
   const lines = rows.map((row, i): Line => {
     let end = rows[i + 1]?.start ?? duration
     const matches = [...row.text.matchAll(/<(\d+:\d{2}(?:\.\d+)?)>([^<]*)/g)]
-    if (matches.length && !matches.at(-1)![2].trim()) end = Math.min(end, stamp(matches.at(-1)![1]))
-    const words = matches.length
-      ? matches
-          .filter((m) => m[2].trim())
-          .map((m) => ({ text: m[2].trim(), start: stamp(m[1]), end: 0 }))
-      : [{ text: row.text, start: row.start, end }]
-    if (!matches.length) timing = 'line'
-    words.forEach((w, j) => {
-      w.end = words[j + 1]?.start ?? end
-    })
+    if (matches.length && !matches.at(-1)![2].trim()) {
+      end = Math.min(end, stamp(matches.at(-1)![1]))
+    }
+
+    let words: Word[]
+
+    if (matches.length) {
+      words = matches
+        .filter((m) => m[2].trim())
+        .map((m) => ({ text: m[2].trim(), start: stamp(m[1]), end: 0 }))
+
+      words.forEach((word, j) => {
+        word.end = words[j + 1]?.start ?? end
+      })
+    } else {
+      timing = 'line'
+
+      words = [
+        {
+          text: row.text,
+          start: row.start,
+          end,
+        },
+      ]
+    }
     return { words, start: row.start, end }
   })
   validateLines(lines, duration)
+
   return { lines, timing }
 }
 export function validateLines(lines: Line[], duration: number) {
